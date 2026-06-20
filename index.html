@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Account Chat Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chat-container {
+            height: calc(100vh - 200px);
+        }
+        .messages-container {
+            height: calc(100% - 80px);
+        }
+        .account-item.active {
+            background-color: #3b82f6;
+            color: white;
+        }
+        .message-bubble {
+            max-width: 70%;
+        }
+        .message-sent {
+            background-color: #3b82f6;
+            color: white;
+            margin-left: auto;
+        }
+        .message-received {
+            background-color: #e5e7eb;
+            color: #1f2937;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+        }
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- Login Modal -->
+    <div id="loginModal" class="modal active">
+        <div class="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">Login to Chat</h2>
+            
+            <div id="loginForm">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Select Account</label>
+                    <select id="loginAccountSelect" class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Select an account...</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                    <input 
+                        type="password" 
+                        id="loginPassword" 
+                        placeholder="Enter password" 
+                        class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        onkeypress="if(event.key === 'Enter') login()"
+                    >
+                </div>
+                <button 
+                    onclick="login()" 
+                    class="w-full bg-blue-500 text-white py-2 px-4 rounded-lg hover:bg-blue-600 transition mb-2"
+                >
+                    Login
+                </button>
+                <button 
+                    onclick="clearAllData()" 
+                    class="w-full bg-red-500 text-white py-2 px-4 rounded-lg hover:bg-red-600 transition"
+                >
+                    Reset All Data
+                </button>
+            </div>
+
+            <div id="noAccountsMessage" class="text-center">
+                <p class="text-gray-600 mb-4">No accounts exist yet. Create the first admin account to get started.</p>
+                <button 
+                    onclick="showFirstAccountSetup()" 
+                    class="w-full bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition mb-2"
+                >
+                    Create First Account (Admin)
+                </button>
+                <button 
+                    onclick="clearAllData()" 
+                    class="w-full bg-red-500 text-white py-2 px-4 rounded-lg hover:bg-red-600 transition"
+                >
+                    Reset All Data
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- First Account Setup Modal -->
+    <div id="firstAccountModal" class="modal">
+        <div class="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">Create Admin Account</h2>
+            <p class="text-sm text-gray-600 mb-4">This will be the first account with full management privileges.</p>
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Account Name</label>
+                <input 
+                    type="text" 
+                    id="firstAccountName" 
+                    placeholder="Enter account name" 
+                    class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                <input 
+                    type="password" 
+                    id="firstAccountPassword" 
+                    placeholder="Enter password" 
+                    class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Confirm Password</label>
+                <input 
+                    type="password" 
+                    id="firstAccountPasswordConfirm" 
+                    placeholder="Confirm password" 
+                    class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    onkeypress="if(event.key === 'Enter') createFirstAccount()"
+                >
+            </div>
+            <button 
+                onclick="createFirstAccount()" 
+                class="w-full bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition"
+            >
+                Create Account
+            </button>
+            <button 
+                onclick="hideFirstAccountSetup()" 
+                class="w-full mt-2 bg-gray-300 text-gray-700 py-2 px-4 rounded-lg hover:bg-gray-400 transition"
+            >
+                Cancel
+            </button>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp" class="hidden">
+        <div class="container mx-auto p-4 max-w-6xl">
+            <!-- Header -->
+            <div class="bg-white rounded-lg shadow-md p-4 mb-4 flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">Multi-Account Chat Manager</h1>
+                    <p class="text-gray-600 text-sm">Manage multiple accounts and chat from one central interface</p>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-right">
+                        <p class="text-sm text-gray-600">Logged in as:</p>
+                        <p id="loggedInAccountName" class="font-bold text-blue-800"></p>
+                    </div>
+                    <button 
+                        onclick="logout()" 
+                        class="bg-red-500 text-white py-2 px-4 rounded-lg hover:bg-red-600 transition"
+                    >
+                        Logout
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Account Management Panel -->
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-700">Accounts</h2>
+                    
+                    <!-- Admin Badge -->
+                    <div id="adminBadge" class="mb-4 p-2 bg-yellow-50 rounded-lg border border-yellow-200 hidden">
+                        <p class="text-sm text-yellow-800">🔑 Admin Mode - You can manage all accounts</p>
+                    </div>
+
+                    <!-- Add Account Form (Admin Only) -->
+                    <div id="addAccountSection" class="mb-4 hidden">
+                        <input 
+                            type="text" 
+                            id="newAccountName" 
+                            placeholder="New account name" 
+                            class="w-full p-2 border border-gray-300 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                        <input 
+                            type="password" 
+                            id="newAccountPassword" 
+                            placeholder="Password" 
+                            class="w-full p-2 border border-gray-300 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                        <button 
+                            onclick="addAccount()" 
+                            class="w-full bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition"
+                        >
+                            + Add Account
+                        </button>
+                    </div>
+
+                    <!-- Account List -->
+                    <div id="accountList" class="space-y-2 max-h-64 overflow-y-auto">
+                        <!-- Accounts will be rendered here -->
+                    </div>
+                </div>
+
+                <!-- Chat Interface -->
+                <div class="lg:col-span-2 bg-white rounded-lg shadow-md p-4 chat-container flex flex-col">
+                    <!-- Chat Partner Selection -->
+                    <div class="mb-4">
+                        <select 
+                            id="chatPartner" 
+                            onchange="switchChatPartner()"
+                            class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                            <option value="">Select chat partner...</option>
+                        </select>
+                    </div>
+
+                    <!-- Messages Area -->
+                    <div id="messagesArea" class="messages-container overflow-y-auto mb-4 p-4 bg-gray-50 rounded-lg">
+                        <p class="text-gray-500 text-center">Select a chat partner to start messaging</p>
+                    </div>
+
+                    <!-- Message Input -->
+                    <div class="flex gap-2">
+                        <input 
+                            type="text" 
+                            id="messageInput" 
+                            placeholder="Type a message..." 
+                            class="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            onkeypress="if(event.key === 'Enter') sendMessage()"
+                        >
+                        <button 
+                            onclick="sendMessage()" 
+                            class="bg-blue-500 text-white py-3 px-6 rounded-lg hover:bg-blue-600 transition"
+                        >
+                            Send
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data structure
+        let accounts = JSON.parse(localStorage.getItem('chatAccounts')) || [];
+        let loggedInAccountId = null;
+        let currentChatPartner = localStorage.getItem('currentChatPartner') || null;
+        let messages = JSON.parse(localStorage.getItem('chatMessages')) || {};
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            checkLoginState();
+        });
+
+        function checkLoginState() {
+            if (accounts.length === 0) {
+                document.getElementById('loginForm').classList.add('hidden');
+                document.getElementById('noAccountsMessage').classList.remove('hidden');
+            } else {
+                document.getElementById('loginForm').classList.remove('hidden');
+                document.getElementById('noAccountsMessage').classList.add('hidden');
+                populateLoginSelect();
+            }
+        }
+
+        function populateLoginSelect() {
+            const select = document.getElementById('loginAccountSelect');
+            select.innerHTML = '<option value="">Select an account...</option>' + 
+                accounts.map(acc => `<option value="${acc.id}">${acc.name}</option>`).join('');
+        }
+
+        function showFirstAccountSetup() {
+            document.getElementById('loginModal').classList.remove('active');
+            document.getElementById('firstAccountModal').classList.add('active');
+        }
+
+        function hideFirstAccountSetup() {
+            document.getElementById('firstAccountModal').classList.remove('active');
+            document.getElementById('loginModal').classList.add('active');
+        }
+
+        function createFirstAccount() {
+            const name = document.getElementById('firstAccountName').value.trim();
+            const password = document.getElementById('firstAccountPassword').value;
+            const confirmPassword = document.getElementById('firstAccountPasswordConfirm').value;
+
+            if (!name || !password) {
+                alert('Please fill in all fields');
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                alert('Passwords do not match');
+                return;
+            }
+
+            if (password.length < 4) {
+                alert('Password must be at least 4 characters');
+                return;
+            }
+
+            const newAccount = {
+                id: Date.now().toString(),
+                name: name,
+                password: hashPassword(password),
+                isAdmin: true,
+                createdAt: new Date().toISOString()
+            };
+
+            accounts.push(newAccount);
+            saveAccounts();
+            
+            hideFirstAccountSetup();
+            checkLoginState();
+            
+            // Clear form
+            document.getElementById('firstAccountName').value = '';
+            document.getElementById('firstAccountPassword').value = '';
+            document.getElementById('firstAccountPasswordConfirm').value = '';
+        }
+
+        function login() {
+            const accountId = document.getElementById('loginAccountSelect').value;
+            const password = document.getElementById('loginPassword').value;
+
+            if (!accountId || !password) {
+                alert('Please select an account and enter password');
+                return;
+            }
+
+            const account = accounts.find(acc => acc.id === accountId);
+            
+            if (!account || account.password !== hashPassword(password)) {
+                alert('Invalid password');
+                return;
+            }
+
+            loggedInAccountId = accountId;
+            document.getElementById('loginModal').classList.remove('active');
+            document.getElementById('mainApp').classList.remove('hidden');
+            
+            document.getElementById('loggedInAccountName').textContent = account.name;
+            
+            // Show admin features if first account
+            if (account.isAdmin) {
+                document.getElementById('adminBadge').classList.remove('hidden');
+                document.getElementById('addAccountSection').classList.remove('hidden');
+            } else {
+                document.getElementById('adminBadge').classList.add('hidden');
+                document.getElementById('addAccountSection').classList.add('hidden');
+            }
+
+            renderAccounts();
+            renderChatPartners();
+            renderMessages();
+            
+            document.getElementById('loginPassword').value = '';
+        }
+
+        function logout() {
+            loggedInAccountId = null;
+            currentChatPartner = null;
+            localStorage.removeItem('currentChatPartner');
+            
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('loginModal').classList.add('active');
+            checkLoginState();
+        }
+
+        // Account Management (Admin Only)
+        function addAccount() {
+            if (!isAdmin()) {
+                alert('Only the admin account can add new accounts');
+                return;
+            }
+
+            const name = document.getElementById('newAccountName').value.trim();
+            const password = document.getElementById('newAccountPassword').value;
+
+            if (!name || !password) {
+                alert('Please enter both name and password');
+                return;
+            }
+
+            if (accounts.some(acc => acc.name === name)) {
+                alert('Account with this name already exists');
+                return;
+            }
+
+            if (password.length < 4) {
+                alert('Password must be at least 4 characters');
+                return;
+            }
+
+            const newAccount = {
+                id: Date.now().toString(),
+                name: name,
+                password: hashPassword(password),
+                isAdmin: false,
+                createdAt: new Date().toISOString()
+            };
+
+            accounts.push(newAccount);
+            saveAccounts();
+            renderAccounts();
+            
+            document.getElementById('newAccountName').value = '';
+            document.getElementById('newAccountPassword').value = '';
+        }
+
+        function deleteAccount(accountId) {
+            if (!isAdmin()) {
+                alert('Only the admin account can delete accounts');
+                return;
+            }
+
+            const account = accounts.find(acc => acc.id === accountId);
+            if (account.isAdmin) {
+                alert('Cannot delete the admin account');
+                return;
+            }
+
+            if (!confirm(`Are you sure you want to delete ${account.name}? All chat history will be lost.`)) {
+                return;
+            }
+
+            accounts = accounts.filter(acc => acc.id !== accountId);
+            
+            // Clean up messages
+            Object.keys(messages).forEach(key => {
+                if (key.startsWith(accountId)) {
+                    delete messages[key];
+                }
+            });
+
+            if (currentChatPartner === accountId) {
+                currentChatPartner = null;
+                localStorage.removeItem('currentChatPartner');
+            }
+
+            saveAccounts();
+            saveMessages();
+            renderAccounts();
+            renderChatPartners();
+            renderMessages();
+        }
+
+        function isAdmin() {
+            const currentAccount = accounts.find(acc => acc.id === loggedInAccountId);
+            return currentAccount && currentAccount.isAdmin;
+        }
+
+        function renderAccounts() {
+            const accountList = document.getElementById('accountList');
+            
+            if (accounts.length === 0) {
+                accountList.innerHTML = '<p class="text-gray-500 text-sm">No accounts yet.</p>';
+                return;
+            }
+
+            accountList.innerHTML = accounts.map(account => {
+                const isCurrentAccount = account.id === loggedInAccountId;
+                const deleteButton = isAdmin() && !account.isAdmin ? 
+                    `<button onclick="event.stopPropagation(); deleteAccount('${account.id}')" class="text-red-500 hover:text-red-700 text-sm ml-2">Delete</button>` : '';
+                
+                return `
+                    <div class="p-2 rounded-lg ${isCurrentAccount ? 'bg-blue-100 border-2 border-blue-500' : 'bg-gray-50'}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-medium">${account.name} ${account.isAdmin ? '🔑' : ''}</span>
+                            ${deleteButton}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Chat Partner Selection
+        function renderChatPartners() {
+            const select = document.getElementById('chatPartner');
+            
+            if (!loggedInAccountId) {
+                select.innerHTML = '<option value="">Not logged in...</option>';
+                return;
+            }
+
+            const otherAccounts = accounts.filter(acc => acc.id !== loggedInAccountId);
+            
+            if (otherAccounts.length === 0) {
+                select.innerHTML = '<option value="">No other accounts available</option>';
+                return;
+            }
+
+            select.innerHTML = '<option value="">Select chat partner...</option>' + 
+                otherAccounts.map(acc => `<option value="${acc.id}" ${acc.id === currentChatPartner ? 'selected' : ''}>${acc.name}</option>`).join('');
+        }
+
+        function switchChatPartner() {
+            const select = document.getElementById('chatPartner');
+            currentChatPartner = select.value;
+            localStorage.setItem('currentChatPartner', currentChatPartner);
+            renderMessages();
+        }
+
+        // Messaging
+        function sendMessage() {
+            if (!loggedInAccountId || !currentChatPartner) {
+                alert('Please select a chat partner');
+                return;
+            }
+
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (!text) {
+                return;
+            }
+
+            const conversationKey = getConversationKey();
+            if (!messages[conversationKey]) {
+                messages[conversationKey] = [];
+            }
+
+            messages[conversationKey].push({
+                id: Date.now().toString(),
+                senderId: loggedInAccountId,
+                text: text,
+                timestamp: new Date().toISOString()
+            });
+
+            saveMessages();
+            renderMessages();
+            input.value = '';
+        }
+
+        function getConversationKey() {
+            const ids = [loggedInAccountId, currentChatPartner].sort();
+            return `${ids[0]}-${ids[1]}`;
+        }
+
+        function renderMessages() {
+            const messagesArea = document.getElementById('messagesArea');
+            
+            if (!loggedInAccountId || !currentChatPartner) {
+                messagesArea.innerHTML = '<p class="text-gray-500 text-center">Select a chat partner to start messaging</p>';
+                return;
+            }
+
+            const conversationKey = getConversationKey();
+            const conversationMessages = messages[conversationKey] || [];
+
+            if (conversationMessages.length === 0) {
+                messagesArea.innerHTML = '<p class="text-gray-500 text-center">No messages yet. Start the conversation!</p>';
+                return;
+            }
+
+            const currentAccount = accounts.find(acc => acc.id === loggedInAccountId);
+            const partnerAccount = accounts.find(acc => acc.id === currentChatPartner);
+
+            messagesArea.innerHTML = conversationMessages.map(msg => {
+                const isSent = msg.senderId === loggedInAccountId;
+                const senderName = isSent ? currentAccount.name : partnerAccount.name;
+                const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                
+                return `
+                    <div class="mb-3">
+                        <div class="message-bubble ${isSent ? 'message-sent' : 'message-received'} p-3 rounded-lg">
+                            <p class="text-sm font-medium mb-1 opacity-75">${senderName}</p>
+                            <p>${escapeHtml(msg.text)}</p>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1 ${isSent ? 'text-right' : ''}">${time}</p>
+                    </div>
+                `;
+            }).join('');
+
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+        }
+
+        // Utility Functions
+        function saveAccounts() {
+            localStorage.setItem('chatAccounts', JSON.stringify(accounts));
+        }
+
+        function saveMessages() {
+            localStorage.setItem('chatMessages', JSON.stringify(messages));
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function hashPassword(password) {
+            // Simple hash for demo purposes (not production secure)
+            let hash = 0;
+            for (let i = 0; i < password.length; i++) {
+                const char = password.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash;
+            }
+            return hash.toString();
+        }
+
+        function clearAllData() {
+            if (confirm('This will delete all accounts and messages. Are you sure?')) {
+                localStorage.removeItem('chatAccounts');
+                localStorage.removeItem('chatMessages');
+                localStorage.removeItem('currentChatPartner');
+                accounts = [];
+                messages = {};
+                checkLoginState();
+            }
+        }
+    </script>
+</body>
+</html>
